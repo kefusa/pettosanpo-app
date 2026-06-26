@@ -1,0 +1,182 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>ペット散歩記録アプリ</title>
+
+<style>
+body {
+  font-family: sans-serif;
+  background: #f5f7fb;
+  text-align: center;
+  padding: 20px;
+}
+
+h1 {
+  font-size: 24px;
+}
+
+.card {
+  background: white;
+  padding: 15px;
+  margin: 10px auto;
+  border-radius: 12px;
+  max-width: 400px;
+  box-shadow: 0 2px 8px rgba(0,0,0,0.1);
+}
+
+button {
+  padding: 12px 20px;
+  margin: 5px;
+  border: none;
+  border-radius: 10px;
+  font-size: 16px;
+}
+
+.start {
+  background: #4caf50;
+  color: white;
+}
+
+.stop {
+  background: #f44336;
+  color: white;
+}
+
+</style>
+</head>
+
+<body>
+
+<h1>🐕 ペット散歩記録</h1>
+
+<div class="card">
+  <button class="start" onclick="startWalk()">散歩スタート</button>
+  <button class="stop" onclick="stopWalk()">終了</button>
+</div>
+
+<div class="card">
+  <p>人間の距離: <span id="distance">0</span> m</p>
+  <p>歩数: <span id="steps">0</span></p>
+  <p>犬の歩数: <span id="dogSteps">0</span></p>
+</div>
+
+<div class="card">
+  <h3>履歴</h3>
+  <div id="history"></div>
+</div>
+
+<script>
+let watchId;
+let startPos = null;
+let totalDistance = 0;
+
+// 人間歩数換算
+function calcSteps(m) {
+  return Math.floor(m / 0.7); // 1歩 = 70cm
+}
+
+// 犬歩数換算（仮）
+function calcDogSteps(steps) {
+  return Math.floor(steps * 1.8); // 犬は多めにカウント
+}
+
+function startWalk() {
+  if (!navigator.geolocation) {
+    alert("GPSが使えません");
+    return;
+  }
+
+  totalDistance = 0;
+  startPos = null;
+
+  watchId = navigator.geolocation.watchPosition((pos) => {
+    const { latitude, longitude } = pos.coords;
+
+    if (!startPos) {
+      startPos = { latitude, longitude };
+      return;
+    }
+
+    const dist = getDistance(
+      startPos.latitude,
+      startPos.longitude,
+      latitude,
+      longitude
+    );
+
+    totalDistance += dist;
+    startPos = { latitude, longitude };
+
+    updateUI();
+  });
+}
+
+function stopWalk() {
+  navigator.geolocation.clearWatch(watchId);
+
+  const steps = calcSteps(totalDistance);
+  const dogSteps = calcDogSteps(steps);
+
+  saveHistory(totalDistance, steps, dogSteps);
+  loadHistory();
+}
+
+function updateUI() {
+  const steps = calcSteps(totalDistance);
+  const dogSteps = calcDogSteps(steps);
+
+  document.getElementById("distance").innerText = totalDistance.toFixed(1);
+  document.getElementById("steps").innerText = steps;
+  document.getElementById("dogSteps").innerText = dogSteps;
+}
+
+// 距離計算（Haversine）
+function getDistance(lat1, lon1, lat2, lon2) {
+  const R = 6371e3;
+  const φ1 = lat1 * Math.PI/180;
+  const φ2 = lat2 * Math.PI/180;
+  const Δφ = (lat2-lat1) * Math.PI/180;
+  const Δλ = (lon2-lon1) * Math.PI/180;
+
+  const a =
+    Math.sin(Δφ/2) * Math.sin(Δφ/2) +
+    Math.cos(φ1) * Math.cos(φ2) *
+    Math.sin(Δλ/2) * Math.sin(Δλ/2);
+
+  const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1-a));
+
+  return R * c;
+}
+
+// 保存
+function saveHistory(dist, steps, dogSteps) {
+  const data = JSON.parse(localStorage.getItem("walks") || "[]");
+
+  data.push({
+    date: new Date().toLocaleString(),
+    distance: dist.toFixed(1),
+    steps,
+    dogSteps
+  });
+
+  localStorage.setItem("walks", JSON.stringify(data));
+}
+
+// 表示
+function loadHistory() {
+  const data = JSON.parse(localStorage.getItem("walks") || "[]");
+
+  const html = data.reverse().map(w =>
+    `<p>📅 ${w.date}<br>🚶 ${w.distance}m / 🐾 ${w.steps} / 🐕 ${w.dogSteps}</p>`
+  ).join("");
+
+  document.getElementById("history").innerHTML = html;
+}
+
+loadHistory();
+</script>
+
+</body>
+</html>
